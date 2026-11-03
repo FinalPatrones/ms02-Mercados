@@ -1,0 +1,6 @@
+-r requirements.txt
+# Calidad: make calidad (Ruff, Pylint, cobertura).
+ruff>=0.6
+pylint>=3.2
+pylint-django>=2.5
+coverage>=7.6

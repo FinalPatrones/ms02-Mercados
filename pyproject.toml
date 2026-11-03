@@ -1,0 +1,40 @@
+# Configuración de calidad de ms02: Ruff, Pylint y cobertura.
+# Lo mismo que corre `make calidad` y el workflow .github/workflows/calidad.yml.
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+extend-exclude = ["migrations"]
+
+[tool.ruff.lint]
+# E/W pycodestyle, F Pyflakes, I isort, UP pyupgrade, B flake8-bugbear.
+select = ["E", "W", "F", "I", "UP", "B"]
+ignore = ["UP007"]  # Optional[X] vs X | None: ambas formas conviven.
+
+[tool.pylint.main]
+load-plugins = ["pylint_django"]
+django-settings-module = "config.settings"
+ignore = ["migrations"]
+
+[tool.pylint.messages_control]
+disable = [
+    "missing-module-docstring",
+    "missing-class-docstring",
+    "missing-function-docstring",
+    "too-few-public-methods",
+    "duplicate-code",
+    "import-outside-toplevel",
+    "broad-exception-caught",
+    "global-statement",
+]
+
+[tool.pylint.format]
+max-line-length = 110
+
+[tool.coverage.run]
+source = ["mercados"]
+omit = ["*/migrations/*", "*/tests/*", "manage.py"]
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true

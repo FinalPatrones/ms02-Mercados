@@ -8,8 +8,8 @@ Microservicio de **Acciones UD**, plataforma web de day trading del proyecto fin
 | Dominio | Mercado |
 | Lenguaje / framework | Python · Django |
 | Almacenamiento | db01 PostgreSQL (`bd_mercados`) · db04 redis-cache · db05 redis-state |
-| Contratos | [contratos.md](contratos.md) (borrador) |
-| Estado | Esqueleto del framework inicializado; sin lógica de negocio |
+| Contratos | [contratos.md](contratos.md) · [docs/endpoints](docs/endpoints) (OpenAPI) |
+| Estado | Catálogo y estado implementados (S3-10): 6 endpoints de lectura, datos iniciales y lógica "¿está abierto?" |
 
 ## Qué hace
 
@@ -62,22 +62,45 @@ Las órdenes solo se pueden ejecutar con el mercado abierto, y las órdenes fuer
 | Exclusión mutua (líder único) | La apertura se anuncia una sola vez aunque haya varias réplicas. |
 | Separación por tasa de cambio | Lo estático (ms02) está separado de lo que cambia cada segundo (ms03). |
 
+## Implementado en este sprint (S3-10 · HU-16)
+
+Catálogo de mercados y acciones y respuesta a "¿está abierto?":
+
+- **Modelos (3FN):** `Mercado`, `HorarioRegular`, `Feriado`, `Sector`, `Accion` y `Restriccion`.
+- **Datos iniciales** (migración `0002_datos_iniciales`): NYSE y NASDAQ (L-V 9:30–16:00 ET), 5 sectores (`TECNOLOGIA`, `SALUD`, `FINANCIERO`, `ENERGIA`, `CONSUMO`), 30 acciones conocidas disponibles en Alpaca y los feriados restantes de 2026 de la NYSE (Acción de Gracias, cierre temprano el 27 de noviembre y Navidad).
+- **Lógica "¿está abierto?"** en funciones puras (`mercados/horario.py`): `esta_abierto(mercado, instante_utc) -> (abierto, proxima_apertura)` y `calcular_estado`. Usa `zoneinfo`, así que el horario de verano se maneja solo; nunca usa la hora del servidor ni un desfase fijo.
+- **API DRF** con los cinco endpoints del sprint, más `/mercados/{codigo}/calendario`, con paginación en las listas de acciones. Las respuestas siguen los esquemas de [docs/endpoints](docs/endpoints).
+- **Caché del estado** en db04 (`mercado:{codigo}:estado`, TTL 60 s). Si Redis no responde, el estado se calcula igual (db04 es volátil).
+- **Django Admin** para cargar mercados, horarios, feriados y acciones sin tocar código.
+
+Fuera de este sprint: el scheduler con líder único que publica `MercadoAbierto`/`MercadoCerrado` (S5-07) y la administración de horarios (S6-04).
+
 ## Pendientes
 
-- **PV-01:** alcance de bolsas. Alpaca solo cubre EE. UU.; LSE, TSE y ASX dependen del acta de constitución.
+- **PV-01:** alcance de bolsas. Alpaca solo cubre EE. UU.; LSE, TSE y ASX dependen del acta de constitución. El modelo ya permite agregarlas sin cambiar el código (basta cargar datos).
 
 ## Ejecución local
 
-Esqueleto generado con `django-admin startproject config .` (Django 6.1.2) y la app `mercados`.
-
 ```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-python manage.py test        # pruebas
-python manage.py runserver   # levanta el servicio en http://localhost:8000
+python -m venv .venv
+.venv\Scripts\activate          # Windows (en Linux/Mac: source .venv/bin/activate)
+pip install -r requirements-dev.txt
+python manage.py migrate         # crea el esquema y carga los datos iniciales
+python manage.py runserver       # levanta el servicio en http://localhost:8000
 ```
 
-Requiere Python 3.12 o superior. Por ahora usa SQLite; la conexión a db01 (PostgreSQL) se configura al implementar.
+Requiere Python 3.12 o superior. En local usa SQLite; en la VPS, `DATABASE_URL` (db01 PostgreSQL) llega en `ms02.datos.env` desde inf05.
+
+## Calidad y pruebas
+
+```bash
+make calidad       # compileall + Ruff + Pylint + pruebas con cobertura >= 80 %
+make lint          # solo compilación y linters
+make pruebas       # pruebas con cobertura
+make integracion   # colección Postman contra un ms02 levantado (MS02_URL)
+```
+
+`make calidad` corre también en `.github/workflows/calidad.yml` en cada PR hacia `main`. La colección Postman está en [`postman/`](postman/). Contra la VPS: `make integracion MS02_URL=http://51.161.102.40/api` con un token válido en el entorno.
 
 ## Referencias
 

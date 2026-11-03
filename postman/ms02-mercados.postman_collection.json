@@ -1,0 +1,255 @@
+{
+  "info": {
+    "name": "ms02 Mercados — integración",
+    "description": "Pruebas de integración de ms02 (S3-10): salud, catálogo de mercados con estado, detalle, estado y próxima apertura, calendario de feriados, acciones por mercado (paginadas) y detalle de una acción, más los 404 con códigos inexistentes. Requiere ms02 con los datos iniciales cargados (NYSE, NASDAQ y acciones conocidas). Contra la VPS: usar baseUrl=http://51.161.102.40/api y un token válido en {{token}} (las rutas /api pasan por inf01, que valida el JWT). En local, baseUrl=http://localhost:8000 y sin token.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Salud",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/salud",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 ok', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().servicio).to.eql('ms02');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Listar mercados",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/mercados",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const datos = pm.response.json();",
+              "pm.test('200 con NYSE y NASDAQ', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const codigos = datos.map((m) => m.codigo);",
+              "  pm.expect(codigos).to.include('NYSE');",
+              "  pm.expect(codigos).to.include('NASDAQ');",
+              "});",
+              "pm.test('cada mercado trae zona horaria, horario y estado', () => {",
+              "  const nyse = datos.find((m) => m.codigo === 'NYSE');",
+              "  pm.expect(nyse.zonaHoraria).to.eql('America/New_York');",
+              "  pm.expect(nyse.apertura).to.eql('09:30:00');",
+              "  pm.expect(nyse.cierre).to.eql('16:00:00');",
+              "  pm.expect(['abierto', 'cerrado']).to.include(nyse.estado);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Detalle de mercado (NYSE)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/mercados/NYSE",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const d = pm.response.json();",
+              "pm.test('200 con horario regular y días de operación', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(d.codigo).to.eql('NYSE');",
+              "  pm.expect(d.diasOperacion).to.eql(['LUNES','MARTES','MIERCOLES','JUEVES','VIERNES']);",
+              "  pm.expect(d.horarioRegular.apertura).to.eql('09:30:00');",
+              "  pm.expect(d).to.have.property('restriccionesVigentes');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Estado del mercado (NYSE)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/mercados/NYSE/estado",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const d = pm.response.json();",
+              "pm.test('200 con abierto/cerrado y motivo', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(d.codigo).to.eql('NYSE');",
+              "  pm.expect(d).to.have.property('abierto');",
+              "  pm.expect(['horario_regular','horario_especial','feriado','restriccion']).to.include(d.motivo);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Calendario del mercado (NYSE)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/mercados/NYSE/calendario",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const d = pm.response.json();",
+              "pm.test('200 con feriados 2026 y cierre temprano', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const feriados = d.feriados.map((f) => f.fecha);",
+              "  pm.expect(feriados).to.include('2026-11-26');",
+              "  pm.expect(feriados).to.include('2026-12-25');",
+              "  const especiales = d.horariosEspeciales.map((h) => h.fecha);",
+              "  pm.expect(especiales).to.include('2026-11-27');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Acciones del mercado (NASDAQ)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/mercados/NASDAQ/acciones",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const d = pm.response.json();",
+              "pm.test('200 paginado con acciones conocidas', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(d).to.have.property('count');",
+              "  pm.expect(d).to.have.property('results');",
+              "  const tickers = d.results.map((a) => a.ticker);",
+              "  pm.expect(tickers).to.include('AAPL');",
+              "});",
+              "pm.test('cada acción trae ticker, empresa y sector (sin precio)', () => {",
+              "  const aapl = d.results.find((a) => a.ticker === 'AAPL');",
+              "  pm.expect(aapl.empresa).to.eql('Apple Inc.');",
+              "  pm.expect(aapl.sector).to.eql('TECNOLOGIA');",
+              "  pm.expect(aapl).to.not.have.property('precio');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Detalle de acción (AAPL)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/acciones/AAPL",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const d = pm.response.json();",
+              "pm.test('200 con propiedades estáticas', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(d.ticker).to.eql('AAPL');",
+              "  pm.expect(d.empresa).to.eql('Apple Inc.');",
+              "  pm.expect(d.sector).to.eql('TECNOLOGIA');",
+              "  pm.expect(d.moneda).to.eql('USD');",
+              "  pm.expect(d.habilitada).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Mercado inexistente devuelve 404",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/mercados/XYZ",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('404 en problem+json', () => {",
+              "  pm.response.to.have.status(404);",
+              "  pm.expect(pm.response.json().status).to.eql(404);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Acción inexistente devuelve 404",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/acciones/NOEXISTE",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('404 en problem+json', () => {",
+              "  pm.response.to.have.status(404);",
+              "  pm.expect(pm.response.json().status).to.eql(404);",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8000" },
+    { "key": "token", "value": "" }
+  ]
+}

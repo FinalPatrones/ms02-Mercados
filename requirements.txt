@@ -1,2 +1,9 @@
 Django==6.1.2
 gunicorn>=23
+# API REST (serializers, viewsets, paginación) — HU-16, S3-10.
+djangorestframework>=3.15
+# db01 PostgreSQL (DATABASE_URL llega en ms02.datos.env desde inf05).
+psycopg[binary]>=3.2
+dj-database-url>=2.3
+# db04 redis-cache: estado mercado:{codigo}:estado con TTL corto.
+redis>=5.0

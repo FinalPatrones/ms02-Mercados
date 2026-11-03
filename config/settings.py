@@ -13,6 +13,8 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 import os
 from pathlib import Path
 
+import dj_database_url
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -21,7 +23,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'django-insecure-2u$8actykahs7%y$0g*dgqq)&lzp133wqzyx+j%qd#ial-5fns')
+SECRET_KEY = os.environ.get(
+    'DJANGO_SECRET_KEY',
+    'django-insecure-2u$8actykahs7%y$0g*dgqq)&lzp133wqzyx+j%qd#ial-5fns',
+)
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get('DJANGO_DEBUG', '1') == '1'
@@ -38,6 +43,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'rest_framework',
     'mercados',
 ]
 
@@ -74,11 +80,13 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
+# En la VPS, DATABASE_URL (db01 PostgreSQL, bd_mercados) llega en ms02.datos.env,
+# generado por el rol bases_datos de inf05. En local, sin esa variable, SQLite.
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-    }
+    'default': dj_database_url.config(
+        default=f'sqlite:///{BASE_DIR / "db.sqlite3"}',
+        conn_max_age=600,
+    )
 }
 
 
@@ -118,6 +126,28 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 
+DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+
+# Django REST Framework — API del catálogo (HU-16, S3-10).
+# Paginación en las listas de acciones; sin autenticación propia porque el JWT
+# lo valida inf01 (auth_request a ms01) y entrega X-Usuario-* al servicio.
+REST_FRAMEWORK = {
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'PAGE_SIZE': int(os.environ.get('MS02_PAGE_SIZE', '50')),
+    'DEFAULT_AUTHENTICATION_CLASSES': [],
+    'DEFAULT_PERMISSION_CLASSES': [],
+    'UNAUTHENTICATED_USER': None,
+}
+
+
+# db04 redis-cache — estado abierto/cerrado (mercado:{codigo}:estado) con TTL
+# corto. REDIS_CACHE_URL llega en ms02.datos.env (rol bases_datos de inf05). Si
+# no está, el estado se calcula igual: db04 es volátil y su pérdida no rompe nada.
+REDIS_CACHE_URL = os.environ.get('REDIS_CACHE_URL', '')
+# TTL del estado cacheado, en segundos (paso 6 de S3-10: TTL corto, p. ej. 60 s).
+MS02_ESTADO_TTL_SEGUNDOS = int(os.environ.get('MS02_ESTADO_TTL_SEGUNDOS', '60'))
+
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
@@ -125,5 +155,20 @@ STATIC_URL = 'static/'
 MAILERS = {
     'default': {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+    },
+}
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'simple': {'format': '%(asctime)s %(levelname)s %(name)s %(message)s'},
+    },
+    'handlers': {
+        'consola': {'class': 'logging.StreamHandler', 'formatter': 'simple'},
+    },
+    'root': {'handlers': ['consola'], 'level': os.environ.get('LOG_LEVEL', 'INFO')},
+    'loggers': {
+        'redis': {'level': 'WARNING'},
     },
 }
