@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 
 import dj_database_url
+from django.core.management.utils import get_random_secret_key
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -23,10 +24,11 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get(
-    'DJANGO_SECRET_KEY',
-    'django-insecure-2u$8actykahs7%y$0g*dgqq)&lzp133wqzyx+j%qd#ial-5fns',
-)
+# En la VPS, DJANGO_SECRET_KEY llega desde Infisical (rol secretos_servicios de
+# inf05). En local, sin esa variable, se genera una clave efímera en memoria: no
+# hay secretos en el repositorio (un reinicio invalida las sesiones del admin
+# local, lo cual es aceptable para este servicio).
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY') or get_random_secret_key()
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get('DJANGO_DEBUG', '1') == '1'

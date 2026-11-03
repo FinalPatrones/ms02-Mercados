@@ -20,7 +20,9 @@ jobs:
           cache: pip
 
       - name: Instalar dependencias
-        run: pip install -r requirements-dev.txt
+        # Versiones fijadas en requirements*.txt (==) y solo wheels
+        # (--only-binary :all:): no se ejecutan scripts de setup de sdists.
+        run: pip install --only-binary :all: -r requirements-dev.txt
 
       - name: Calidad
         run: make calidad
