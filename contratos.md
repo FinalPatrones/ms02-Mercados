@@ -1,6 +1,8 @@
 # Contratos — ms02 Mercados
 
-> **Estado: borrador.** Solo se enuncian los endpoints y eventos que debe tener el servicio. Los esquemas de petición y respuesta, los códigos de error y el versionado se definirán durante el desarrollo.
+> Los esquemas de petición y respuesta, los códigos de error (RFC 7807) y los ejemplos están en [`docs/endpoints`](docs/endpoints) (README y `openapi.yaml`). Esta página resume endpoints y eventos.
+>
+> **Estado (S3-10):** implementados los seis endpoints de lectura —`GET /mercados`, `/mercados/{codigo}`, `/mercados/{codigo}/estado`, `/mercados/{codigo}/calendario`, `/mercados/{codigo}/acciones` y `/acciones/{ticker}`— con sus esquemas de respuesta. Los endpoints `/admin/*` y los eventos (`MercadoAbierto`, `MercadoCerrado`, `HorarioMercadoCambiado`) quedan para sprints posteriores (S5-07, S6-04).
 
 **Convenciones de rutas**
 
