@@ -32,7 +32,6 @@ Las órdenes solo se pueden ejecutar con el mercado abierto, y las órdenes fuer
 
 - Django con **Django Admin** para el módulo de configuración de mercados (CRUD administrativo casi sin código).
 - `zoneinfo` (biblioteca estándar) para zonas horarias y cambios de horario de verano.
-- Planificador con APScheduler o Celery beat.
 - Cliente de RabbitMQ (por ejemplo `pika`/`kombu`) para publicar en inf02, vhost `/critico`.
 
 **Líder único:** varias réplicas pueden estar corriendo, pero solo la que obtiene el lock `lock:scheduler-mercados` en db05 dispara los eventos de apertura y cierre. Así `MercadoAbierto` se anuncia una sola vez y ms04 no libera dos veces las órdenes encoladas.
@@ -73,7 +72,11 @@ Catálogo de mercados y acciones y respuesta a "¿está abierto?":
 - **Caché del estado** en db04 (`mercado:{codigo}:estado`, TTL 60 s). Si Redis no responde, el estado se calcula igual (db04 es volátil).
 - **Django Admin** para cargar mercados, horarios, feriados y acciones sin tocar código.
 
-Fuera de este sprint: el scheduler con líder único que publica `MercadoAbierto`/`MercadoCerrado` (S5-07).
+## Planificador (S5-07)
+
+`python manage.py planificador` se levanta en **2 réplicas**. Solo la que tiene el lock `lock:scheduler-mercados` (db05, TTL 30 s, renovado cada 10 s) trabaja; si cae, otra lo toma en menos de 30 s. Cada ciclo compara el estado efectivo de cada mercado (horario, feriados, cierres tempranos, horario de verano y suspensiones) con el último evento anunciado y, si cambió, escribe `MercadoAbierto` o `MercadoCerrado` en el outbox con un `event_id` determinista (tipo + mercado + instante). Los publica `ms02-publicador`, así que **ambos contenedores son necesarios**. Una suspensión anuncia `MercadoCerrado` y, al terminar, `MercadoAbierto`. Sin `REDIS_STATE_URL` el comando no arranca.
+
+Variables: `REDIS_STATE_URL` (obligatoria), `MS02_LOCK_TTL_SEGUNDOS` (30), `MS02_PLANIFICADOR_INTERVALO` (10, máximo la mitad del TTL).
 
 ## Administración de horarios, feriados y contingencias (S6-04 · AUD-170 · escenario 7)
 

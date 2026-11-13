@@ -13,5 +13,6 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 
 - [ ] inf04: contenedor `ms02-publicador` (`python manage.py publicar_outbox`). Sin él, los eventos esperan en el outbox.
 - [ ] Habilitar o deshabilitar acciones (`/admin/mercados/{codigo}/acciones/{ticker}`).
-- [ ] Scheduler con líder único (`lock:scheduler-mercados` en db05) que publique `MercadoAbierto` y `MercadoCerrado` (S5-07).
+- [ ] inf04: servicio `ms02-planificador` (`python manage.py planificador`, 2 réplicas, con `REDIS_STATE_URL` de db05) y bindings `MercadoAbierto`/`MercadoCerrado` hacia `ms04.eventos`.
+- [ ] Prueba real con 2 réplicas y db05 (matar al líder y ver el relevo); las pruebas automáticas usan un Redis simulado (S5-07).
 - [ ] OpenAPI generada desde el código con drf-spectacular en `/docs/` (regla §10) y su ruta `/ms02/docs/` en inf04.

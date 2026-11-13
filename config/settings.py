@@ -187,3 +187,12 @@ LOGGING = {
         'redis': {'level': 'WARNING'},
     },
 }
+
+# db05 redis-state: lock de líder del planificador (lock:scheduler-mercados, S5-07).
+# REDIS_STATE_URL llega en ms02.datos.env (rol bases_datos de inf05). Sin él, el
+# planificador NO arranca: sin lock podría anunciar la apertura dos veces.
+REDIS_STATE_URL = os.environ.get('REDIS_STATE_URL', '')
+# El líder renueva cada INTERVALO s; si cae, el lock vence a los TTL s y otra réplica
+# lo toma. INTERVALO debe ser como máximo la mitad de TTL.
+MS02_LOCK_TTL_SEGUNDOS = int(os.environ.get('MS02_LOCK_TTL_SEGUNDOS', '30'))
+MS02_PLANIFICADOR_INTERVALO = float(os.environ.get('MS02_PLANIFICADOR_INTERVALO', '10'))
