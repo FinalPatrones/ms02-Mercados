@@ -2,7 +2,7 @@
 
 > Los esquemas de petición y respuesta, los códigos de error (RFC 7807) y los ejemplos están en [`docs/endpoints`](docs/endpoints) (README y `openapi.yaml`). Esta página resume endpoints y eventos.
 >
-> **Estado:** implementados los seis endpoints de lectura (S3-10) y, desde el 13 nov (S6-04, AUD-170), la administración de horario, feriados y restricciones con `HorarioMercadoCambiado` por outbox. Pendientes: habilitar o deshabilitar acciones y los eventos `MercadoAbierto` y `MercadoCerrado` (scheduler, S5-07).
+> **Estado:** implementados los seis endpoints de lectura (S3-10) y, desde el 13 nov (S6-04, AUD-170), la administración de horario, feriados y restricciones con `HorarioMercadoCambiado` por outbox. Desde S5-07 el planificador con líder único anuncia `MercadoAbierto` y `MercadoCerrado` (también por outbox). Pendiente: habilitar o deshabilitar acciones.
 
 **Convenciones de rutas**
 

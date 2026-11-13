@@ -210,3 +210,29 @@ def _operable_desde(mh: MercadoHorario, instante_utc: dt.datetime) -> dt.datetim
     """El mismo instante si el horario está abierto; si no, la próxima apertura."""
     estado = calcular_estado(mh, instante_utc)
     return instante_utc if estado.abierto else estado.proxima_apertura
+
+
+def transiciones_entre(
+    mh: MercadoHorario, desde_utc: dt.datetime, hasta_utc: dt.datetime,
+) -> list[dt.datetime]:
+    """Instantes de apertura y cierre del horario en el intervalo (desde, hasta], en orden.
+
+    Respeta feriados (no hay transiciones), cierres tempranos y el horario de verano,
+    porque cada instante se arma con la fecha y hora LOCAL del mercado y zoneinfo. No
+    mira las suspensiones: eso lo hace el planificador con aplicar_suspensiones.
+    """
+    desde_utc = desde_utc.astimezone(dt.UTC)
+    hasta_utc = hasta_utc.astimezone(dt.UTC)
+    tz = ZoneInfo(mh.zona_horaria)
+    fecha = desde_utc.astimezone(tz).date() - dt.timedelta(days=1)
+    ultima = hasta_utc.astimezone(tz).date() + dt.timedelta(days=1)
+    instantes: list[dt.datetime] = []
+    while fecha <= ultima:
+        hd = _horario_del_dia(mh, fecha)
+        if not hd.cerrado and hd.apertura is not None and hd.cierre is not None:
+            for hora in (hd.apertura, hd.cierre):
+                instante = _combinar(fecha, hora, tz)
+                if desde_utc < instante <= hasta_utc:
+                    instantes.append(instante)
+        fecha += dt.timedelta(days=1)
+    return sorted(instantes)

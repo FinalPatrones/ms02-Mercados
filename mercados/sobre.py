@@ -13,6 +13,8 @@ VERSION = 1
 CAMPOS_SOBRE = ('eventId', 'tipo', 'version', 'ocurridoEn', 'productor')
 
 HORARIO_MERCADO_CAMBIADO = 'HorarioMercadoCambiado'
+MERCADO_ABIERTO = 'MercadoAbierto'
+MERCADO_CERRADO = 'MercadoCerrado'
 
 
 def iso(momento: datetime) -> str:
