@@ -73,9 +73,37 @@ Catálogo de mercados y acciones y respuesta a "¿está abierto?":
 - **Caché del estado** en db04 (`mercado:{codigo}:estado`, TTL 60 s). Si Redis no responde, el estado se calcula igual (db04 es volátil).
 - **Django Admin** para cargar mercados, horarios, feriados y acciones sin tocar código.
 
-Fuera de este sprint: el scheduler con líder único que publica `MercadoAbierto`/`MercadoCerrado` (S5-07) y la administración de horarios (S6-04).
+Fuera de este sprint: el scheduler con líder único que publica `MercadoAbierto`/`MercadoCerrado` (S5-07).
+
+## Administración de horarios, feriados y contingencias (S6-04 · AUD-170 · escenario 7)
+
+El administrador cambia el horario sin desplegar, y el cambio se refleja de inmediato:
+
+| Método | Ruta (inf01: `/api/...`) | Qué hace |
+|---|---|---|
+| GET | `/admin/mercados/{codigo}` | Horario por día, feriados de hoy en adelante, restricciones vigentes o futuras y estado. |
+| PUT | `/admin/mercados/{codigo}/horario` | Reemplaza el horario semanal: `horarios` por día, o `apertura`, `cierre` y `diasOperacion`. |
+| POST | `/admin/mercados/{codigo}/feriados` | Feriado (`cerrado: true`) u horario especial (`apertura`, `cierre`). Si la fecha ya tenía uno, lo reemplaza. |
+| DELETE | `/admin/mercados/{codigo}/feriados/{fecha}` | Ese día vuelve al horario regular. |
+| POST | `/admin/mercados/{codigo}/restricciones` | Restricción de mercado o de acción. Una `suspension` del mercado completo es una **contingencia**: lo cierra durante `[desde, hasta)`. |
+| DELETE | `/admin/mercados/{codigo}/restricciones/{id}` (o `?id=`) | La retira; si era una suspensión, el mercado vuelve a su horario. |
+
+- **Solo administrador:** se exige `X-Usuario-Id` (si falta, 401) y el rol `ADMINISTRADOR` en `X-Usuario-Roles` (si no lo tiene, 403). Los dos los reenvía inf01. Los errores van en `application/problem+json`; los de validación llevan `errores` por campo.
+- **Validaciones:** el cierre debe ser posterior a la apertura; no se aceptan días repetidos ni feriados en fechas pasadas; un horario especial necesita sus horas; una restricción va de 1 segundo a 31 días y la acción debe ser de ese mercado.
+- **Evento E06 `HorarioMercadoCambiado`:** se escribe en la tabla `outbox` en la **misma transacción** que el cambio. El contenedor `ms02-publicador` (`python manage.py publicar_outbox`) lo lleva a `/critico` (`acciones.eventos`) con publisher confirms.
+  - **Payload:** el del contrato, `mercadoCodigo`, `fecha`, `tipoHorario` (REGULAR, FERIADO, ESPECIAL o CONTINGENCIA), `abreAnterior`/`cierraAnterior`/`abreNuevo`/`cierraNuevo` (`HH:MM`, o null = cerrado) y `motivo`. Se agregan `diasAfectados`, `vigenteDesde`/`vigenteHasta` y `actorId`.
+  - **Quién lo consume:** ms04 pasa a En Revisión las órdenes en cola (AUD-171); ms08 avisa a los suscritos a la apertura o el cierre; ms09 lo audita.
+  - **Sin cambios no hay evento:** un PUT con el mismo horario responde `eventoId: null`.
+- **Caché:** al confirmar, se recalcula `mercado:{codigo}:estado` en db04 y no se espera el TTL.
+- **Estado con contingencias:** `aplicar_suspensiones` (función pura) cierra el mercado durante la suspensión, salta las suspensiones al calcular la próxima apertura y adelanta el próximo cierre si una empieza antes. `motivo: suspension`.
+- **Configuración:**
+  - `RABBITMQ_URL_CRITICO` llega en `ms02.datos.env` (inf05 ya da a ms02 permiso de publicar en `/critico`);
+  - `MS02_OUTBOX_LOTE` (100) y `MS02_OUTBOX_INTERVALO` (1 s).
 
 ## Pendientes
+
+- Habilitar o deshabilitar acciones (`POST|DELETE /admin/mercados/{codigo}/acciones/{ticker}`): están en el contrato y aún no se implementan.
+- OpenAPI generada desde el código (drf-spectacular en `/docs/`, regla §10). Hoy `docs/endpoints/openapi.yaml` se mantiene a mano.
 
 - **PV-01:** alcance de bolsas. Alpaca solo cubre EE. UU.; LSE, TSE y ASX dependen del acta de constitución. El modelo ya permite agregarlas sin cambiar el código (basta cargar datos).
 
