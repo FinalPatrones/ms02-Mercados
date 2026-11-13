@@ -191,15 +191,43 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /admin/mercados/{codigo}:
+    get:
+      tags: [Administración]
+      summary: Vista completa del mercado para administrarlo
+      operationId: verMercadoAdmin
+      description: |
+        Horario regular por día (`HH:MM`), feriados y horarios especiales de hoy en
+        adelante, restricciones vigentes o futuras y el estado actual (con las
+        suspensiones de contingencia). Requiere JWT con rol administrador. (S6-04)
+      parameters:
+        - $ref: '#/components/parameters/CodigoMercado'
+      responses:
+        '200':
+          description: Mercado para administrar.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MercadoAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /admin/mercados/{codigo}/horario:
     put:
       tags: [Administración]
       summary: Actualizar el horario regular
       operationId: actualizarHorarioMercado
       description: |
-        Modifica la apertura, el cierre, la zona horaria o los días de operación
-        de un mercado. Publica `HorarioMercadoCambiado` mediante outbox cuando la
-        transacción se confirma. Requiere JWT con rol administrador.
+        Reemplaza el horario regular semanal: los días que no vienen no operan. Se
+        envía `horarios` (uno por día) o, en la forma corta, `apertura`, `cierre` y
+        `diasOperacion`. Aplica de inmediato (refresca `mercado:{codigo}:estado` en
+        db04) y publica `HorarioMercadoCambiado` (E06) por outbox con el primer día
+        afectado; si nada cambia, no publica (`eventoId: null`). Requiere JWT con rol
+        administrador. (S6-04)
       parameters:
         - $ref: '#/components/parameters/CodigoMercado'
       requestBody:
@@ -214,7 +242,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/MercadoDetalle'
+                $ref: '#/components/schemas/MercadoAdmin'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -233,7 +261,9 @@ paths:
       operationId: crearEventoCalendario
       description: |
         Registra un feriado (el mercado no opera ese día) o un horario especial
-        (apertura o cierre distinto). Requiere JWT con rol administrador.
+        (apertura o cierre distinto), de hoy en adelante. Si ya había uno en esa fecha
+        lo reemplaza (200). Publica `HorarioMercadoCambiado` con `tipoHorario`
+        FERIADO o ESPECIAL. Requiere JWT con rol administrador. (S6-04)
       parameters:
         - $ref: '#/components/parameters/CodigoMercado'
       requestBody:
@@ -257,10 +287,34 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/InternalError'
+
+  /admin/mercados/{codigo}/feriados/{fecha}:
+    delete:
+      tags: [Administración]
+      summary: Quitar un feriado u horario especial
+      operationId: quitarEventoCalendario
+      description: |
+        Ese día vuelve al horario regular. Publica `HorarioMercadoCambiado` con
+        `tipoHorario` REGULAR. Requiere JWT con rol administrador. (S6-04)
+      parameters:
+        - $ref: '#/components/parameters/CodigoMercado'
+        - name: fecha
+          in: path
+          required: true
+          schema: { type: string, format: date, example: '2026-11-27' }
+      responses:
+        '204':
+          description: Quitado. Sin cuerpo.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /admin/mercados/{codigo}/restricciones:
     post:
@@ -268,8 +322,11 @@ paths:
       summary: Crear una restricción temporal
       operationId: crearRestriccion
       description: |
-        Crea una restricción sobre un mercado completo o sobre una acción
-        específica. Requiere JWT con rol administrador.
+        Crea una restricción sobre un mercado completo o sobre una acción de ese
+        mercado (máximo 31 días). Una `suspension` del mercado completo es una
+        **contingencia**: lo deja cerrado durante [desde, hasta) aunque el horario
+        diga abierto, y publica `HorarioMercadoCambiado` con `tipoHorario`
+        CONTINGENCIA. Requiere JWT con rol administrador. (S6-04)
       parameters:
         - $ref: '#/components/parameters/CodigoMercado'
       requestBody:
@@ -302,7 +359,10 @@ paths:
       summary: Retirar una restricción temporal
       operationId: retirarRestriccion
       description: |
-        Retira una restricción existente. Requiere JWT con rol administrador.
+        Retira una restricción existente (`?id=`; también existe
+        `DELETE /admin/mercados/{codigo}/restricciones/{id}`). Si era una suspensión
+        vigente, publica `HorarioMercadoCambiado` con `tipoHorario` REGULAR.
+        Requiere JWT con rol administrador. (S6-04)
       parameters:
         - $ref: '#/components/parameters/CodigoMercado'
         - $ref: '#/components/parameters/RestriccionId'
@@ -323,7 +383,7 @@ paths:
   /admin/mercados/{codigo}/acciones/{ticker}:
     post:
       tags: [Administración]
-      summary: Habilitar una acción en el mercado
+      summary: Habilitar una acción en el mercado (pendiente, sin implementar)
       operationId: habilitarAccion
       description: |
         Habilita una acción para que pueda operarse en el mercado. Requiere JWT
@@ -350,7 +410,7 @@ paths:
           $ref: '#/components/responses/InternalError'
     delete:
       tags: [Administración]
-      summary: Deshabilitar una acción en el mercado
+      summary: Deshabilitar una acción en el mercado (pendiente, sin implementar)
       operationId: deshabilitarAccion
       description: |
         Deshabilita una acción para que no pueda operarse en el mercado. Requiere
@@ -772,30 +832,48 @@ components:
 
     ActualizarHorario:
       type: object
-      required: [apertura, cierre]
+      description: |
+        `horarios` (uno por día) o, en la forma corta, `apertura` + `cierre` +
+        `diasOperacion`. Los días que no vienen no operan. Aplica de inmediato.
       properties:
+        horarios:
+          type: array
+          items:
+            type: object
+            required: [dia, apertura, cierre]
+            properties:
+              dia:
+                $ref: '#/components/schemas/DiaOperacion'
+              apertura:
+                $ref: '#/components/schemas/HoraLocal'
+              cierre:
+                $ref: '#/components/schemas/HoraLocal'
+          example:
+            - { dia: LUNES, apertura: '09:30', cierre: '16:00' }
+            - { dia: VIERNES, apertura: '09:30', cierre: '13:00' }
         apertura:
           $ref: '#/components/schemas/HoraLocal'
         cierre:
           $ref: '#/components/schemas/HoraLocal'
-        zonaHoraria:
-          type: string
-          description: Si se omite, se conserva la zona horaria actual.
-          example: America/New_York
         diasOperacion:
           type: array
           items:
             $ref: '#/components/schemas/DiaOperacion'
-        vigenteDesde:
+        motivo:
           type: string
-          format: date
-          description: Fecha desde la que aplica el horario.
-          example: '2026-11-01'
+          maxLength: 200
+          example: Cierre temprano por contingencia
 
     CrearEventoCalendario:
       type: object
-      required: [fecha, nombre, tipo]
+      description: |
+        `descripcion` (o `nombre`) y `cerrado` (o `tipo`). Un horario especial
+        necesita `apertura` y `cierre`.
+      required: [fecha]
       properties:
+        descripcion:
+          type: string
+          example: Navidad
         fecha:
           type: string
           format: date
@@ -844,6 +922,39 @@ components:
           type: string
           format: date-time
           example: '2026-10-30T15:00:00Z'
+
+    MercadoAdmin:
+      type: object
+      properties:
+        codigo: { type: string, example: NYSE }
+        nombre: { type: string, example: New York Stock Exchange }
+        zonaHoraria: { type: string, example: America/New_York }
+        horarios:
+          type: array
+          items:
+            type: object
+            properties:
+              dia: { $ref: '#/components/schemas/DiaOperacion' }
+              apertura: { type: string, example: '09:30' }
+              cierre: { type: string, example: '16:00' }
+        feriados:
+          type: array
+          items: { $ref: '#/components/schemas/EventoCalendario' }
+        restricciones:
+          type: array
+          items: { $ref: '#/components/schemas/Restriccion' }
+        estado:
+          type: object
+          properties:
+            abierto: { type: boolean }
+            motivo: { type: string, enum: [horario_regular, horario_especial, feriado, suspension] }
+            proximaApertura: { type: string, format: date-time, nullable: true }
+            proximoCierre: { type: string, format: date-time, nullable: true }
+        eventoId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Solo en PUT /horario. null si no hubo cambios.
 
     Problem:
       type: object

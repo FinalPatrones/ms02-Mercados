@@ -151,6 +151,19 @@ REDIS_CACHE_URL = os.environ.get('REDIS_CACHE_URL', '')
 MS02_ESTADO_TTL_SEGUNDOS = int(os.environ.get('MS02_ESTADO_TTL_SEGUNDOS', '60'))
 
 
+# inf02 RabbitMQ /critico — HorarioMercadoCambiado (E06) sale del outbox hacia
+# acciones.eventos (S6-04). RABBITMQ_URL_CRITICO llega en ms02.datos.env (rol
+# bases_datos de inf05, que ya da a ms02 permiso de publicar en /critico). En local,
+# sin esa variable, se arma desde sus partes.
+RABBITMQ_URL_CRITICO = os.environ.get('RABBITMQ_URL_CRITICO') or (
+    f"amqp://{os.environ.get('RABBITMQ_USER', 'ms02')}:{os.environ.get('RABBITMQ_PASSWORD', '')}"
+    f"@{os.environ.get('RABBITMQ_HOST', 'localhost')}:{os.environ.get('RABBITMQ_PORT', '5672')}/%2Fcritico"
+)
+RABBITMQ_EXCHANGE = os.environ.get('RABBITMQ_EXCHANGE', 'acciones.eventos')
+OUTBOX_LOTE = int(os.environ.get('MS02_OUTBOX_LOTE', '100'))
+OUTBOX_INTERVALO_SEGUNDOS = float(os.environ.get('MS02_OUTBOX_INTERVALO', '1'))
+
+
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 

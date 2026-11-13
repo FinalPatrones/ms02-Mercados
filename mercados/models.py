@@ -251,3 +251,31 @@ class Restriccion(models.Model):
 
     def __str__(self):
         return f'{self.mercado_id} {self.alcance} {self.tipo} {self.desde}'
+
+
+class EventoOutbox(models.Model):
+    """Eventos pendientes de publicar en inf02 /critico (outbox transaccional, S6-04).
+
+    Se escriben en la misma transacción que el cambio de horario, feriado o
+    restricción; el comando ``publicar_outbox`` (contenedor ``ms02-publicador``)
+    los lleva a ``acciones.eventos`` con publisher confirms.
+    """
+
+    event_id = models.UUIDField(primary_key=True)
+    tipo = models.CharField(max_length=100)
+    payload = models.JSONField()
+    creado_en = models.DateTimeField(auto_now_add=True)
+    publicado_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'outbox'
+        indexes = [
+            models.Index(
+                fields=['creado_en'],
+                name='outbox_pendientes_idx',
+                condition=models.Q(publicado_en__isnull=True),
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.tipo}:{self.event_id}'

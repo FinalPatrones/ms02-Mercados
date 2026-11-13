@@ -136,3 +136,77 @@ def calcular_estado(mh: MercadoHorario, instante_utc: dt.datetime) -> Estado:
         proximo_cierre=proximo_cierre,
         motivo=hd.motivo,
     )
+
+
+def horario_del_dia(mh: MercadoHorario, fecha_local: dt.date) -> HorarioDia:
+    """Horario efectivo de una fecha local (feriado > especial > regular)."""
+    return _horario_del_dia(mh, fecha_local)
+
+
+# Una contingencia encadenada no puede durar más de esto (evita ciclos con datos raros).
+MAX_SUSPENSIONES_ENCADENADAS = 50
+
+
+def _fin_de_suspension(suspensiones, instante_utc: dt.datetime) -> dt.datetime | None:
+    """Fin de la suspensión vigente en el instante, siguiendo las que se encadenan."""
+    fin = None
+    momento = instante_utc
+    for _ in range(MAX_SUSPENSIONES_ENCADENADAS):
+        vigentes = [hasta for desde, hasta in suspensiones if desde <= momento < hasta]
+        if not vigentes:
+            break
+        fin = max(vigentes)
+        momento = fin
+    return fin
+
+
+def aplicar_suspensiones(
+    mh: MercadoHorario,
+    instante_utc: dt.datetime,
+    suspensiones: list[tuple[dt.datetime, dt.datetime]],
+) -> Estado:
+    """Estado del mercado teniendo en cuenta las suspensiones de contingencia (S6-04).
+
+    Una suspensión [desde, hasta) del mercado completo lo deja cerrado aunque el
+    horario diga abierto. La próxima apertura salta las suspensiones; si una empieza
+    antes del cierre, el próximo cierre es su inicio.
+    """
+    if instante_utc.tzinfo is None:
+        instante_utc = instante_utc.replace(tzinfo=dt.UTC)
+    fin = _fin_de_suspension(suspensiones, instante_utc)
+    if fin is not None:
+        proxima = _saltar_suspensiones(mh, _operable_desde(mh, fin), suspensiones)
+        return Estado(abierto=False, proxima_apertura=proxima, proximo_cierre=None, motivo='suspension')
+
+    estado = calcular_estado(mh, instante_utc)
+    if estado.abierto:
+        inicios = [desde for desde, _ in suspensiones if instante_utc < desde < estado.proximo_cierre]
+        if inicios:
+            return Estado(abierto=True, proxima_apertura=None, proximo_cierre=min(inicios),
+                          motivo=estado.motivo)
+        return estado
+    return Estado(
+        abierto=False,
+        proxima_apertura=_saltar_suspensiones(mh, estado.proxima_apertura, suspensiones),
+        proximo_cierre=None,
+        motivo=estado.motivo,
+    )
+
+
+def _saltar_suspensiones(mh: MercadoHorario, apertura: dt.datetime | None,
+                         suspensiones) -> dt.datetime | None:
+    """Mueve una apertura que cae dentro de una suspensión al primer momento operable."""
+    for _ in range(MAX_SUSPENSIONES_ENCADENADAS):
+        if apertura is None:
+            return None
+        fin = _fin_de_suspension(suspensiones, apertura)
+        if fin is None:
+            return apertura
+        apertura = _operable_desde(mh, fin)
+    return apertura
+
+
+def _operable_desde(mh: MercadoHorario, instante_utc: dt.datetime) -> dt.datetime | None:
+    """El mismo instante si el horario está abierto; si no, la próxima apertura."""
+    estado = calcular_estado(mh, instante_utc)
+    return instante_utc if estado.abierto else estado.proxima_apertura

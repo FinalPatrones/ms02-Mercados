@@ -12,8 +12,8 @@ import logging
 
 from django.conf import settings
 
-from .horario import Estado, HorarioDia, MercadoHorario, calcular_estado
-from .models import Mercado
+from .horario import Estado, HorarioDia, MercadoHorario, aplicar_suspensiones
+from .models import Mercado, Restriccion
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +69,19 @@ def cargar_horario(mercado: Mercado) -> MercadoHorario:
     )
 
 
+def suspensiones(mercado: Mercado) -> list[tuple[dt.datetime, dt.datetime]]:
+    """Ventanas [desde, hasta) de las contingencias que cierran el mercado completo."""
+    return [
+        (r.desde, r.hasta) for r in mercado.restricciones.all()
+        if r.alcance == Restriccion.Alcance.MERCADO and r.tipo == Restriccion.Tipo.SUSPENSION
+    ]
+
+
+def calcular(mercado: Mercado, instante_utc: dt.datetime) -> Estado:
+    """Estado sin caché: horario, feriados y suspensiones de contingencia."""
+    return aplicar_suspensiones(cargar_horario(mercado), instante_utc, suspensiones(mercado))
+
+
 def _serializar(estado: Estado) -> dict:
     return {
         'abierto': estado.abierto,
@@ -92,7 +105,7 @@ def estado_mercado(mercado: Mercado, instante_utc: dt.datetime | None = None) ->
     arbitrarios (p. ej. pruebas o consultas puntuales) siempre se calcula.
     """
     if instante_utc is not None:
-        return calcular_estado(cargar_horario(mercado), instante_utc)
+        return calcular(mercado, instante_utc)
 
     ahora = dt.datetime.now(dt.UTC)
     cliente = _redis()
@@ -112,7 +125,7 @@ def estado_mercado(mercado: Mercado, instante_utc: dt.datetime | None = None) ->
         except Exception as exc:  # Redis caído o dato corrupto: calcular igual.
             logger.warning('Lectura de estado en db04 falló (%s): se calcula', exc)
 
-    estado = calcular_estado(cargar_horario(mercado), ahora)
+    estado = calcular(mercado, ahora)
 
     if cliente is not None:
         try:
@@ -128,3 +141,21 @@ def _parse(valor: str | None) -> dt.datetime | None:
     if not valor:
         return None
     return dt.datetime.fromisoformat(valor.replace('Z', '+00:00'))
+
+
+def refrescar_cache(mercado: Mercado) -> None:
+    """Tras un cambio de administración: recalcula el estado y lo reescribe en db04.
+
+    Así ms04 y el frontend ven el horario nuevo de inmediato, sin esperar el TTL.
+    Si db04 no responde se borra la llave (o queda la vieja hasta el TTL): nunca falla.
+    """
+    cliente = _redis()
+    if cliente is None:
+        return
+    clave = clave_estado(mercado.codigo)
+    try:
+        estado = calcular(mercado, dt.datetime.now(dt.UTC))
+        ttl = getattr(settings, 'MS02_ESTADO_TTL_SEGUNDOS', 60)
+        cliente.set(clave, json.dumps(_serializar(estado)), ex=ttl)
+    except Exception as exc:
+        logger.warning('No se pudo refrescar %s en db04 (%s)', clave, exc)
