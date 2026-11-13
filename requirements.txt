@@ -7,3 +7,5 @@ psycopg[binary]==3.3.6
 dj-database-url==3.1.2
 # db04 redis-cache: estado mercado:{codigo}:estado con TTL corto.
 redis==8.1.0
+# inf02 RabbitMQ /critico: publicador del outbox (HorarioMercadoCambiado, S6-04).
+pika==1.3.2
