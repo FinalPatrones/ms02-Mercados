@@ -11,7 +11,7 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 
 ## Pendiente
 
-- [ ] inf04: contenedor `ms02-publicador` (`python manage.py publicar_outbox`). Sin él, los eventos esperan en el outbox.
+- [x] 13-nov · El CD recrea `ms02` y `ms02-publicador` (inf04 #15 agrega el contenedor). Rama `ci/ms02/despliegue/recrear-publicador`.
 - [ ] Habilitar o deshabilitar acciones (`/admin/mercados/{codigo}/acciones/{ticker}`).
 - [ ] inf04: servicio `ms02-planificador` (`python manage.py planificador`, 2 réplicas, con `REDIS_STATE_URL` de db05) y bindings `MercadoAbierto`/`MercadoCerrado` hacia `ms04.eventos`.
 - [ ] Prueba real con 2 réplicas y db05 (matar al líder y ver el relevo); las pruebas automáticas usan un Redis simulado (S5-07).
