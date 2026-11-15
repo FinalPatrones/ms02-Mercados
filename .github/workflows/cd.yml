@@ -30,10 +30,14 @@ jobs:
         run: docker build -t "acciones-ud/$SERVICIO:latest" .
 
       - name: Levantar servicio
-        # Recrea el web (ms02, aplica las migraciones) y el publicador del outbox
-        # (ms02-publicador, HorarioMercadoCambiado), que comparten la imagen
-        # acciones-ud/ms02:latest. Necesita inf04 con ms02-publicador (inf04 #15).
-        run: docker compose -f "$COMPOSE" up -d --no-deps "$SERVICIO" "$SERVICIO-publicador"
+        # Recrea el web (ms02, aplica las migraciones), el publicador del outbox
+        # (ms02-publicador) y las dos réplicas del planificador (S5-07, AUD-162), que
+        # comparten la imagen acciones-ud/ms02:latest. Necesita inf04 con
+        # ms02-publicador (inf04 #15) y ms02-planificador-1/-2. Al recrearse, cada
+        # planificador libera el lock de db05 (SIGTERM) y la otra réplica lo toma.
+        run: >-
+          docker compose -f "$COMPOSE" up -d --no-deps "$SERVICIO" "$SERVICIO-publicador"
+          "$SERVICIO-planificador-1" "$SERVICIO-planificador-2"
 
       - name: Verificar salud
         run: |
