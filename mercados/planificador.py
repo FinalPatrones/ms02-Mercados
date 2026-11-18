@@ -19,7 +19,8 @@ import logging
 import uuid
 
 from . import servicios
-from .horario import aplicar_suspensiones, transiciones_entre
+from .dominio.estado_mercado import CadenaEstadoMercado, CalendarioMercado, RelojSistema
+from .horario import transiciones_entre
 from .models import EventoOutbox, Mercado
 from .sobre import MERCADO_ABIERTO, MERCADO_CERRADO, crear_sobre, iso
 
@@ -39,13 +40,15 @@ def id_evento(tipo: str, mercado_codigo: str, instante: dt.datetime) -> uuid.UUI
 
 def _instante_del_ultimo_cambio(mh, suspensiones, ahora: dt.datetime) -> dt.datetime:
     """Último instante en que el estado efectivo cambió (apertura, cierre o límite de suspensión)."""
+    cadena = CadenaEstadoMercado()
+    calendario = CalendarioMercado(mh, suspensiones)
     desde = ahora - RETROCESO
     candidatos = set(transiciones_entre(mh, desde, ahora))
     for inicio, fin in suspensiones:
         candidatos.update(t for t in (inicio, fin) if desde < t <= ahora)
     for instante in sorted(candidatos, reverse=True):
-        antes = aplicar_suspensiones(mh, instante - UN_MICROSEGUNDO, suspensiones).abierto
-        despues = aplicar_suspensiones(mh, instante, suspensiones).abierto
+        antes = cadena.estado(calendario, instante - UN_MICROSEGUNDO).abierto
+        despues = cadena.estado(calendario, instante).abierto
         if antes != despues:
             return instante
     return ahora
@@ -61,14 +64,15 @@ def _ultimo_anunciado_abierto(codigo: str) -> bool:
 
 def generar_eventos(ahora: dt.datetime) -> int:
     """Anuncia los mercados cuyo estado efectivo cambió. Devuelve cuántos eventos nuevos creó."""
+    servicio = servicios.ServicioEstadoMercado()
     nuevos = 0
     for mercado in Mercado.objects.prefetch_related('horarios', 'feriados', 'restricciones'):
         horario = servicios.cargar_horario(mercado)
         suspensiones = servicios.suspensiones(mercado)
-        estado = aplicar_suspensiones(horario, ahora, suspensiones)
+        estado = servicio.estado(mercado, ahora)
         if estado.abierto != _ultimo_anunciado_abierto(mercado.codigo):
             instante = _instante_del_ultimo_cambio(horario, suspensiones, ahora)
-            en_ese_instante = aplicar_suspensiones(horario, instante, suspensiones)
+            en_ese_instante = servicio.estado(mercado, instante)
             tipo = MERCADO_ABIERTO if estado.abierto else MERCADO_CERRADO
             datos = {'mercadoCodigo': mercado.codigo, 'zonaHoraria': mercado.zona_horaria,
                      'motivo': en_ese_instante.motivo}
@@ -90,12 +94,13 @@ def generar_eventos(ahora: dt.datetime) -> int:
 class Planificador:
     """Un ciclo: solo el líder (lock en db05) genera los eventos."""
 
-    def __init__(self, lock):
+    def __init__(self, lock, reloj=None):
         self.lock = lock
+        self.reloj = reloj if reloj is not None else RelojSistema()
 
     def ciclo(self, ahora: dt.datetime | None = None) -> bool:
         """Devuelve True si esta réplica fue líder en este ciclo."""
         if not self.lock.mantener():
             return False
-        generar_eventos(ahora or dt.datetime.now(dt.UTC))
+        generar_eventos(ahora or self.reloj.ahora())
         return True

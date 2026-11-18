@@ -12,7 +12,12 @@ import logging
 
 from django.conf import settings
 
-from .horario import Estado, HorarioDia, MercadoHorario, aplicar_suspensiones
+from .dominio.estado_mercado import (
+    CadenaEstadoMercado,
+    CalendarioMercado,
+    RelojSistema,
+)
+from .horario import Estado, HorarioDia, MercadoHorario
 from .models import Mercado, Restriccion
 
 logger = logging.getLogger(__name__)
@@ -79,7 +84,7 @@ def suspensiones(mercado: Mercado) -> list[tuple[dt.datetime, dt.datetime]]:
 
 def calcular(mercado: Mercado, instante_utc: dt.datetime) -> Estado:
     """Estado sin caché: horario, feriados y suspensiones de contingencia."""
-    return aplicar_suspensiones(cargar_horario(mercado), instante_utc, suspensiones(mercado))
+    return ServicioEstadoMercado().calcular(mercado, instante_utc)
 
 
 def _serializar(estado: Estado) -> dict:
@@ -98,16 +103,16 @@ def _iso(valor: dt.datetime | None) -> str | None:
     return valor.astimezone(dt.UTC).isoformat().replace('+00:00', 'Z')
 
 
-def estado_mercado(mercado: Mercado, instante_utc: dt.datetime | None = None) -> Estado:
+def _estado_mercado(mercado: Mercado, instante_utc: dt.datetime | None, servicio) -> Estado:
     """Estado de un mercado. Usa la caché de db04 si responde; si no, calcula.
 
     La caché solo se usa para "ahora" (instante_utc=None). Para instantes
     arbitrarios (p. ej. pruebas o consultas puntuales) siempre se calcula.
     """
     if instante_utc is not None:
-        return calcular(mercado, instante_utc)
+        return servicio.calcular(mercado, instante_utc)
 
-    ahora = dt.datetime.now(dt.UTC)
+    ahora = servicio.reloj.ahora()
     cliente = _redis()
     clave = clave_estado(mercado.codigo)
 
@@ -125,7 +130,7 @@ def estado_mercado(mercado: Mercado, instante_utc: dt.datetime | None = None) ->
         except Exception as exc:  # Redis caído o dato corrupto: calcular igual.
             logger.warning('Lectura de estado en db04 falló (%s): se calcula', exc)
 
-    estado = calcular(mercado, ahora)
+    estado = servicio.calcular(mercado, ahora)
 
     if cliente is not None:
         try:
@@ -159,3 +164,23 @@ def refrescar_cache(mercado: Mercado) -> None:
         cliente.set(clave, json.dumps(_serializar(estado)), ex=ttl)
     except Exception as exc:
         logger.warning('No se pudo refrescar %s en db04 (%s)', clave, exc)
+
+
+class ServicioEstadoMercado:
+    """Carga el calendario y evalúa la cadena conservando la caché existente."""
+
+    def __init__(self, cadena=None, reloj=None):
+        self.cadena = cadena if cadena is not None else CadenaEstadoMercado()
+        self.reloj = reloj if reloj is not None else RelojSistema()
+
+    def calcular(self, mercado: Mercado, instante: dt.datetime) -> Estado:
+        calendario = CalendarioMercado(cargar_horario(mercado), suspensiones(mercado))
+        return self.cadena.estado(calendario, instante)
+
+    def estado(self, mercado: Mercado, instante: dt.datetime | None = None) -> Estado:
+        return _estado_mercado(mercado, instante, self)
+
+
+def estado_mercado(mercado: Mercado, instante_utc: dt.datetime | None = None) -> Estado:
+    """Entrada compatible para los consumidores actuales del estado y su caché."""
+    return ServicioEstadoMercado().estado(mercado, instante_utc)
