@@ -17,6 +17,8 @@ import datetime as dt
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
+from .dominio.estado_mercado import EstadoMercado as Estado
+
 # Cuántos días hacia adelante se busca la próxima apertura antes de rendirse
 # (cubre feriados largos; 400 cubre más de un año de festivos consecutivos).
 MAX_DIAS_BUSQUEDA = 400
@@ -44,16 +46,6 @@ class MercadoHorario:
     zona_horaria: str
     regulares: dict[int, tuple[dt.time, dt.time]]
     feriados: dict[dt.date, HorarioDia]
-
-
-@dataclass(frozen=True)
-class Estado:
-    """Resultado del cálculo del estado de un mercado en un instante dado."""
-
-    abierto: bool
-    proxima_apertura: dt.datetime | None  # en UTC
-    proximo_cierre: dt.datetime | None  # en UTC, solo si está abierto
-    motivo: str  # 'horario_regular', 'horario_especial', 'feriado'
 
 
 def _horario_del_dia(mh: MercadoHorario, fecha_local: dt.date) -> HorarioDia:
