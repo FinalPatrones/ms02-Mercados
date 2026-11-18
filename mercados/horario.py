@@ -17,7 +17,7 @@ import datetime as dt
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
-from .dominio.estado_mercado import EstadoMercado as Estado
+from .dominio.estado_mercado.estado_mercado import EstadoMercado as Estado
 
 # Cuántos días hacia adelante se busca la próxima apertura antes de rendirse
 # (cubre feriados largos; 400 cubre más de un año de festivos consecutivos).
