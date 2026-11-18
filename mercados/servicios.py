@@ -13,7 +13,9 @@ import logging
 from django.conf import settings
 
 from .dominio.estado_mercado import (
-    CadenaEstadoMercado, CalendarioMercado, RelojSistema,
+    CadenaEstadoMercado,
+    CalendarioMercado,
+    RelojSistema,
 )
 from .horario import Estado, HorarioDia, MercadoHorario
 from .models import Mercado, Restriccion

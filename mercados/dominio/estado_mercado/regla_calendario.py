@@ -1,10 +1,12 @@
 from __future__ import annotations
+
 import datetime as dt
 from abc import ABC, abstractmethod
 from zoneinfo import ZoneInfo
 
 from .calendario_mercado import CalendarioMercado
 from .estado_mercado import EstadoMercado
+
 
 class ReglaCalendario(ABC):
     def __init__(self, siguiente: ReglaCalendario | None = None):
